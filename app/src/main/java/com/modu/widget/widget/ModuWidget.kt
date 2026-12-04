@@ -159,15 +159,23 @@ private fun MetricCard(
     mutedText: ColorProvider,
     modifier: GlanceModifier
 ) {
-    val (badgeBg, badgeFg) = when (item.trafficLevel) {
-        TrafficLevel.SMOOTH -> ColorProvider(Color(0xFFDCFCE7), Color(0xFF14532D)) to
+    val badgeColors: Pair<ColorProvider, ColorProvider> = when (item.trafficLevel) {
+        TrafficLevel.SMOOTH -> Pair(
+            ColorProvider(Color(0xFFDCFCE7), Color(0xFF14532D)),
             ColorProvider(Color(0xFF15803D), Color(0xFF86EFAC))
-        TrafficLevel.MODERATE -> ColorProvider(Color(0xFFFEF3C7), Color(0xFF78350F)) to
+        )
+        TrafficLevel.MODERATE -> Pair(
+            ColorProvider(Color(0xFFFEF3C7), Color(0xFF78350F)),
             ColorProvider(Color(0xFFB45309), Color(0xFFFDE68A))
-        TrafficLevel.HEAVY -> ColorProvider(Color(0xFFFEE2E2), Color(0xFF7F1D1D)) to
+        )
+        TrafficLevel.HEAVY -> Pair(
+            ColorProvider(Color(0xFFFEE2E2), Color(0xFF7F1D1D)),
             ColorProvider(Color(0xFFB91C1C), Color(0xFFFCA5A5))
-        TrafficLevel.UNKNOWN -> cardBg to mutedText
+        )
+        TrafficLevel.UNKNOWN -> Pair(cardBg, mutedText)
     }
+    val badgeBg = badgeColors.first
+    val badgeFg = badgeColors.second
 
     val targetIntent = item.clickIntent ?: fallbackIntent
 
