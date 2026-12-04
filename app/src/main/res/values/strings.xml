@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Modu Widget</string>
+    <string name="widget_description">플러그인 기반 모던 대시보드 위젯 (카카오내비 출퇴근)</string>
+</resources>
