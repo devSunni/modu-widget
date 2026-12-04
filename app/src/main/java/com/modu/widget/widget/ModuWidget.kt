@@ -9,11 +9,11 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -32,6 +32,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.modu.widget.plugin.PluginCardState
+import com.modu.widget.plugin.PluginMetricItem
 import com.modu.widget.plugin.PluginRegistry
 import com.modu.widget.plugin.TrafficLevel
 import com.modu.widget.ui.MainActivity
@@ -40,91 +41,79 @@ class ModuWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val states = PluginRegistry.loadAllCached(context)
+        val settingsIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
         provideContent {
             val cardState = states.firstOrNull() ?: PluginCardState(
                 pluginId = "empty",
-                headerLabel = "Modu Widget",
-                primaryValue = "플러그인 없음",
-                primarySubText = "앱에서 플러그인을 활성화하세요",
-                badgeText = "OFF"
+                headerTitle = "Modu Widget",
+                items = listOf(
+                    PluginMetricItem(
+                        label = "활성 플러그인 없음",
+                        value = "OFF",
+                        subText = "앱에서 플러그인을 활성화하세요",
+                        badgeText = "대기"
+                    )
+                )
             )
-            ModuWidgetCard(state = cardState)
+            ModuWidgetShell(state = cardState, settingsIntent = settingsIntent)
         }
     }
 }
 
 @Composable
-private fun ModuWidgetCard(state: PluginCardState) {
-    val surfaceBg = ColorProvider(
-        day = Color(0xFFFDFDFE),
-        night = Color(0xFF14171F)
-    )
-    val subCardBg = ColorProvider(
-        day = Color(0xFFF1F5F9),
-        night = Color(0xFF1E2330)
-    )
-    val primaryText = ColorProvider(
-        day = Color(0xFF0F172A),
-        night = Color(0xFFF8FAFC)
-    )
-    val mutedText = ColorProvider(
-        day = Color(0xFF64748B),
-        night = Color(0xFF94A3B8)
-    )
-    val (badgeBg, badgeFg) = when (state.trafficLevel) {
-        TrafficLevel.SMOOTH -> ColorProvider(Color(0xFFDCFCE7), Color(0xFF14532D)) to
-            ColorProvider(Color(0xFF15803D), Color(0xFF86EFAC))
-        TrafficLevel.MODERATE -> ColorProvider(Color(0xFFFEF3C7), Color(0xFF78350F)) to
-            ColorProvider(Color(0xFFB45309), Color(0xFFFDE68A))
-        TrafficLevel.HEAVY -> ColorProvider(Color(0xFFFEE2E2), Color(0xFF7F1D1D)) to
-            ColorProvider(Color(0xFFB91C1C), Color(0xFFFCA5A5))
-        TrafficLevel.UNKNOWN -> subCardBg to mutedText
-    }
-
-    val openSettingsAction = actionStartActivity<MainActivity>()
+private fun ModuWidgetShell(state: PluginCardState, settingsIntent: Intent) {
+    val surfaceBg = ColorProvider(day = Color(0xFFFDFDFE), night = Color(0xFF12161F))
+    val subCardBg = ColorProvider(day = Color(0xFFF1F5F9), night = Color(0xFF1C2230))
+    val primaryText = ColorProvider(day = Color(0xFF0F172A), night = Color(0xFFF8FAFC))
+    val mutedText = ColorProvider(day = Color(0xFF64748B), night = Color(0xFF94A3B8))
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(24.dp)
             .background(surfaceBg)
-            .padding(horizontal = 18.dp, vertical = 14.dp)
-            .clickable(openSettingsAction),
-        verticalAlignment = Alignment.Vertical.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // 상단 헤더: 방향 라벨 + 혼잡도 배지 + 새로고침 버튼
+        // 상단 헤더: 타이틀 + 갱신시각 + 설정/새로고침 버튼
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
             Text(
-                text = state.headerLabel,
+                text = state.headerTitle,
                 style = TextStyle(
-                    color = mutedText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    color = primaryText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
                 )
             )
-            Spacer(modifier = GlanceModifier.width(8.dp))
-            Box(
-                modifier = GlanceModifier
-                    .cornerRadius(10.dp)
-                    .background(badgeBg)
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
+            val metaText = state.errorMessage ?: state.updatedAtText
+            if (metaText.isNotBlank()) {
+                Spacer(modifier = GlanceModifier.width(8.dp))
                 Text(
-                    text = state.badgeText,
-                    style = TextStyle(
-                        color = badgeFg,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    text = metaText,
+                    style = TextStyle(color = mutedText, fontSize = 11.sp)
                 )
             }
             Spacer(modifier = GlanceModifier.defaultWeight())
             Box(
                 modifier = GlanceModifier
-                    .cornerRadius(12.dp)
+                    .cornerRadius(10.dp)
+                    .background(subCardBg)
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                    .clickable(actionStartActivity(settingsIntent))
+            ) {
+                Text(
+                    text = "⚙",
+                    style = TextStyle(color = mutedText, fontSize = 12.sp)
+                )
+            }
+            Spacer(modifier = GlanceModifier.width(6.dp))
+            Box(
+                modifier = GlanceModifier
+                    .cornerRadius(10.dp)
                     .background(subCardBg)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
                     .clickable(actionRunCallback<RefreshActionCallback>())
@@ -140,70 +129,113 @@ private fun ModuWidgetCard(state: PluginCardState) {
             }
         }
 
-        Spacer(modifier = GlanceModifier.height(6.dp))
+        Spacer(modifier = GlanceModifier.height(10.dp))
 
-        // 메인 소요시간 타이포그래피
+        // 양방향(또는 다중 항목) 동일 크기 카드
+        state.items.forEachIndexed { index, item ->
+            if (index > 0) {
+                Spacer(modifier = GlanceModifier.height(10.dp))
+            }
+            MetricCard(
+                item = item,
+                fallbackIntent = settingsIntent,
+                cardBg = subCardBg,
+                primaryText = primaryText,
+                mutedText = mutedText,
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight()
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricCard(
+    item: PluginMetricItem,
+    fallbackIntent: Intent,
+    cardBg: ColorProvider,
+    primaryText: ColorProvider,
+    mutedText: ColorProvider,
+    modifier: GlanceModifier
+) {
+    val (badgeBg, badgeFg) = when (item.trafficLevel) {
+        TrafficLevel.SMOOTH -> ColorProvider(Color(0xFFDCFCE7), Color(0xFF14532D)) to
+            ColorProvider(Color(0xFF15803D), Color(0xFF86EFAC))
+        TrafficLevel.MODERATE -> ColorProvider(Color(0xFFFEF3C7), Color(0xFF78350F)) to
+            ColorProvider(Color(0xFFB45309), Color(0xFFFDE68A))
+        TrafficLevel.HEAVY -> ColorProvider(Color(0xFFFEE2E2), Color(0xFF7F1D1D)) to
+            ColorProvider(Color(0xFFB91C1C), Color(0xFFFCA5A5))
+        TrafficLevel.UNKNOWN -> cardBg to mutedText
+    }
+
+    val targetIntent = item.clickIntent ?: fallbackIntent
+
+    Column(
+        modifier = modifier
+            .cornerRadius(18.dp)
+            .background(cardBg)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .clickable(actionStartActivity(targetIntent)),
+        verticalAlignment = Alignment.Vertical.CenterVertically
+    ) {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Vertical.CenterVertically
+        ) {
+            Text(
+                text = item.label,
+                style = TextStyle(
+                    color = primaryText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+            Spacer(modifier = GlanceModifier.width(8.dp))
+            Box(
+                modifier = GlanceModifier
+                    .cornerRadius(8.dp)
+                    .background(badgeBg)
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = item.badgeText,
+                    style = TextStyle(
+                        color = badgeFg,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            if (!item.actionHint.isNullOrBlank()) {
+                Text(
+                    text = item.actionHint,
+                    style = TextStyle(color = mutedText, fontSize = 11.sp)
+                )
+            }
+        }
+
+        Spacer(modifier = GlanceModifier.height(4.dp))
+
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.Vertical.Bottom
         ) {
             Text(
-                text = state.primaryValue,
+                text = item.value,
                 style = TextStyle(
                     color = primaryText,
-                    fontSize = 34.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
             Spacer(modifier = GlanceModifier.width(10.dp))
-            Column(modifier = GlanceModifier.padding(bottom = 4.dp)) {
-                Text(
-                    text = state.primarySubText,
-                    style = TextStyle(
-                        color = mutedText,
-                        fontSize = 12.sp
-                    )
-                )
-                if (state.updatedAtText.isNotBlank()) {
-                    Text(
-                        text = state.errorMessage ?: state.updatedAtText,
-                        style = TextStyle(
-                            color = mutedText,
-                            fontSize = 10.sp
-                        )
-                    )
-                }
-            }
-        }
-
-        // 하단 반대 방향 미니 카드
-        if (state.secondaryLabel != null && state.secondaryValue != null) {
-            Spacer(modifier = GlanceModifier.height(10.dp))
-            Row(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .cornerRadius(14.dp)
-                    .background(subCardBg)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
-                Text(
-                    text = state.secondaryLabel,
-                    style = TextStyle(
-                        color = mutedText,
-                        fontSize = 12.sp
-                    )
-                )
-                Spacer(modifier = GlanceModifier.defaultWeight())
-                Text(
-                    text = state.secondaryValue,
-                    style = TextStyle(
-                        color = primaryText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            }
+            Text(
+                text = item.subText,
+                modifier = GlanceModifier.padding(bottom = 3.dp),
+                style = TextStyle(color = mutedText, fontSize = 12.sp)
+            )
         }
     }
 }

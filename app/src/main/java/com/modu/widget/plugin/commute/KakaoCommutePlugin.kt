@@ -6,6 +6,7 @@ import android.net.Uri
 import com.modu.widget.data.CommuteConfig
 import com.modu.widget.data.WidgetPrefs
 import com.modu.widget.plugin.PluginCardState
+import com.modu.widget.plugin.PluginMetricItem
 import com.modu.widget.plugin.TrafficLevel
 import com.modu.widget.plugin.WidgetPlugin
 import kotlinx.coroutines.Dispatchers
@@ -14,10 +15,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.round
 
 private data class RouteResult(
     val durationSec: Int,
@@ -36,9 +37,7 @@ class KakaoCommutePlugin : WidgetPlugin {
 
     override suspend fun refresh(context: Context): PluginCardState = withContext(Dispatchers.IO) {
         val config = WidgetPrefs.getCommuteConfig(context)
-        if (!config.isReady) {
-            return@withContext unconfiguredState()
-        }
+        if (!config.isReady) return@withContext unconfiguredState()
 
         try {
             val toWork = fetchDirections(
@@ -56,31 +55,32 @@ class KakaoCommutePlugin : WidgetPlugin {
                 destLat = config.homeLat
             )
 
-            val now = System.currentTimeMillis()
             val cache = JSONObject().apply {
                 put("toWorkSec", toWork.durationSec)
                 put("toWorkMeters", toWork.distanceMeters)
                 put("toHomeSec", toHome.durationSec)
                 put("toHomeMeters", toHome.distanceMeters)
-                put("updatedAt", now)
+                put("updatedAt", System.currentTimeMillis())
             }
             WidgetPrefs.savePluginCache(context, id, cache)
             buildStateFromCache(config, cache)
         } catch (e: Exception) {
             val cached = WidgetPrefs.getPluginCache(context, id)
             if (cached != null) {
-                buildStateFromCache(config, cached).copy(
-                    errorMessage = "갱신 실패 · 캐시 표시"
-                )
+                buildStateFromCache(config, cached).copy(errorMessage = "갱신 실패 · 캐시 표시")
             } else {
                 PluginCardState(
                     pluginId = id,
-                    headerLabel = "${config.homeName} ↔ ${config.workName}",
-                    primaryValue = "--분",
-                    primarySubText = e.message ?: "네트워크 오류",
-                    badgeText = "오류",
-                    trafficLevel = TrafficLevel.UNKNOWN,
-                    errorMessage = e.message
+                    headerTitle = "출퇴근",
+                    errorMessage = e.message ?: "네트워크 오류",
+                    items = listOf(
+                        PluginMetricItem(
+                            label = "${config.homeName} ↔ ${config.workName}",
+                            value = "--분",
+                            subText = e.message ?: "네트워크 오류",
+                            badgeText = "오류"
+                        )
+                    )
                 )
             }
         }
@@ -91,11 +91,15 @@ class KakaoCommutePlugin : WidgetPlugin {
         if (!config.isReady) return unconfiguredState()
         val cached = WidgetPrefs.getPluginCache(context, id) ?: return PluginCardState(
             pluginId = id,
-            headerLabel = "${config.homeName} ↔ ${config.workName}",
-            primaryValue = "--분",
-            primarySubText = "새로고침을 눌러 조회하세요",
-            badgeText = "대기",
-            trafficLevel = TrafficLevel.UNKNOWN
+            headerTitle = "출퇴근",
+            items = listOf(
+                PluginMetricItem(
+                    label = "${config.homeName} ↔ ${config.workName}",
+                    value = "--분",
+                    subText = "새로고침을 눌러 조회하세요",
+                    badgeText = "대기"
+                )
+            )
         )
         return buildStateFromCache(config, cached)
     }
@@ -121,17 +125,11 @@ class KakaoCommutePlugin : WidgetPlugin {
 
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IllegalStateException("API 오류 (${response.code})")
-            }
-            val json = JSONObject(body)
-            val routes = json.getJSONArray("routes")
-            if (routes.length() == 0) {
-                throw IllegalStateException("경로를 찾을 수 없음")
-            }
+            if (!response.isSuccessful) throw IllegalStateException("API 오류 (${response.code})")
+            val routes = JSONObject(body).getJSONArray("routes")
+            if (routes.length() == 0) throw IllegalStateException("경로를 찾을 수 없음")
             val firstRoute = routes.getJSONObject(0)
-            val resultCode = firstRoute.optInt("result_code", 0)
-            if (resultCode != 0) {
+            if (firstRoute.optInt("result_code", 0) != 0) {
                 throw IllegalStateException(firstRoute.optString("result_msg", "경로 탐색 실패"))
             }
             val summary = firstRoute.getJSONObject("summary")
@@ -143,49 +141,60 @@ class KakaoCommutePlugin : WidgetPlugin {
     }
 
     private fun buildStateFromCache(config: CommuteConfig, cache: JSONObject): PluginCardState {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val isMorning = hour in 4..13
-
-        val toWorkSec = cache.optInt("toWorkSec", 0)
-        val toWorkMeters = cache.optInt("toWorkMeters", 0)
-        val toHomeSec = cache.optInt("toHomeSec", 0)
-        val toHomeMeters = cache.optInt("toHomeMeters", 0)
         val updatedAt = cache.optLong("updatedAt", System.currentTimeMillis())
-
-        val primarySec = if (isMorning) toWorkSec else toHomeSec
-        val primaryMeters = if (isMorning) toWorkMeters else toHomeMeters
-        val secondarySec = if (isMorning) toHomeSec else toWorkSec
-
-        val primaryLabel = if (isMorning) {
-            "${config.homeName} → ${config.workName}"
-        } else {
-            "${config.workName} → ${config.homeName}"
-        }
-        val secondaryLabel = if (isMorning) {
-            "${config.workName} → ${config.homeName}"
-        } else {
-            "${config.homeName} → ${config.workName}"
-        }
-
-        val primaryMins = (primarySec / 60.0).let { kotlin.math.round(it).toInt().coerceAtLeast(1) }
-        val secondaryMins = (secondarySec / 60.0).let { kotlin.math.round(it).toInt().coerceAtLeast(1) }
-        val km = String.format(Locale.KOREA, "%.1fkm", primaryMeters / 1000.0)
-
         val timeFmt = SimpleDateFormat("HH:mm", Locale.KOREA)
-        val etaText = timeFmt.format(Date(updatedAt + primarySec * 1000L))
-        val updatedText = timeFmt.format(Date(updatedAt))
 
-        // 평균 주행 속도(km/h) 기반 혼잡도 추정
-        val avgSpeedKmh = if (primarySec > 0) (primaryMeters / 1000.0) / (primarySec / 3600.0) else 30.0
+        val toWorkItem = buildRouteItem(
+            label = "${config.homeName} → ${config.workName}",
+            durationSec = cache.optInt("toWorkSec", 0),
+            distanceMeters = cache.optInt("toWorkMeters", 0),
+            updatedAt = updatedAt,
+            destName = config.workName,
+            destLat = config.workLat,
+            destLng = config.workLng,
+            timeFmt = timeFmt
+        )
+
+        val toHomeItem = buildRouteItem(
+            label = "${config.workName} → ${config.homeName}",
+            durationSec = cache.optInt("toHomeSec", 0),
+            distanceMeters = cache.optInt("toHomeMeters", 0),
+            updatedAt = updatedAt,
+            destName = config.homeName,
+            destLat = config.homeLat,
+            destLng = config.homeLng,
+            timeFmt = timeFmt
+        )
+
+        return PluginCardState(
+            pluginId = id,
+            headerTitle = "출퇴근",
+            updatedAtText = "${timeFmt.format(Date(updatedAt))} 기준",
+            items = listOf(toWorkItem, toHomeItem)
+        )
+    }
+
+    private fun buildRouteItem(
+        label: String,
+        durationSec: Int,
+        distanceMeters: Int,
+        updatedAt: Long,
+        destName: String,
+        destLat: String,
+        destLng: String,
+        timeFmt: SimpleDateFormat
+    ): PluginMetricItem {
+        val mins = round(durationSec / 60.0).toInt().coerceAtLeast(1)
+        val km = String.format(Locale.KOREA, "%.1fkm", distanceMeters / 1000.0)
+        val etaText = timeFmt.format(Date(updatedAt + durationSec * 1000L))
+
+        val avgSpeedKmh = if (durationSec > 0) (distanceMeters / 1000.0) / (durationSec / 3600.0) else 30.0
         val trafficLevel = when {
             avgSpeedKmh >= 35.0 -> TrafficLevel.SMOOTH
             avgSpeedKmh >= 20.0 -> TrafficLevel.MODERATE
             else -> TrafficLevel.HEAVY
         }
 
-        val destName = if (isMorning) config.workName else config.homeName
-        val destLat = if (isMorning) config.workLat else config.homeLat
-        val destLng = if (isMorning) config.workLng else config.homeLng
         val naviIntent = Intent(
             Intent.ACTION_VIEW,
             Uri.parse("kakaonavi://navigate?name=${Uri.encode(destName)}&x=$destLng&y=$destLat&coord_type=wgs84")
@@ -193,26 +202,27 @@ class KakaoCommutePlugin : WidgetPlugin {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
 
-        return PluginCardState(
-            pluginId = id,
-            headerLabel = primaryLabel,
-            primaryValue = "${primaryMins}분",
-            primarySubText = "$etaText 도착 · $km",
+        return PluginMetricItem(
+            label = label,
+            value = "${mins}분",
+            subText = "$etaText 도착 · $km",
             badgeText = trafficLevel.label,
             trafficLevel = trafficLevel,
-            secondaryLabel = secondaryLabel,
-            secondaryValue = "${secondaryMins}분",
-            updatedAtText = "$updatedText 기준",
+            actionHint = "길안내 ↗",
             clickIntent = naviIntent
         )
     }
 
     private fun unconfiguredState() = PluginCardState(
         pluginId = id,
-        headerLabel = "카카오내비 출퇴근",
-        primaryValue = "설정 필요",
-        primarySubText = "앱을 열어 API 키와 좌표를 입력하세요",
-        badgeText = "미설정",
-        trafficLevel = TrafficLevel.UNKNOWN
+        headerTitle = "출퇴근",
+        items = listOf(
+            PluginMetricItem(
+                label = "카카오내비 출퇴근",
+                value = "설정 필요",
+                subText = "우측 상단 ⚙를 눌러 API 키와 좌표를 입력하세요",
+                badgeText = "미설정"
+            )
+        )
     )
 }

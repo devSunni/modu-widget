@@ -10,32 +10,33 @@ enum class TrafficLevel(val label: String) {
     UNKNOWN("대기")
 }
 
-data class PluginCardState(
-    val pluginId: String,
-    val headerLabel: String,
-    val primaryValue: String,
-    val primarySubText: String,
+data class PluginMetricItem(
+    val label: String,
+    val value: String,
+    val subText: String,
     val badgeText: String,
     val trafficLevel: TrafficLevel = TrafficLevel.UNKNOWN,
-    val secondaryLabel: String? = null,
-    val secondaryValue: String? = null,
-    val updatedAtText: String = "",
-    val errorMessage: String? = null,
+    val actionHint: String? = null,
     val clickIntent: Intent? = null
 )
 
-/**
- * 새로운 위젯 기능을 추가할 때 이 인터페이스를 구현하고
- * PluginRegistry에 1줄만 등록하면 위젯 호스트 셸에 자동 연동됩니다.
- */
+data class PluginCardState(
+    val pluginId: String,
+    val headerTitle: String,
+    val updatedAtText: String = "",
+    val errorMessage: String? = null,
+    val items: List<PluginMetricItem> = emptyList()
+) {
+    val headerLabel: String get() = items.firstOrNull()?.label ?: headerTitle
+    val primaryValue: String get() = items.firstOrNull()?.value ?: "--"
+    val primarySubText: String get() = items.firstOrNull()?.subText ?: ""
+}
+
 interface WidgetPlugin {
     val id: String
     val displayName: String
     val description: String
 
-    /** 네트워크/로컬에서 최신 데이터를 조회해 캐시에 저장 */
     suspend fun refresh(context: Context): PluginCardState
-
-    /** 위젯 렌더링 시 캐시된 최신 상태를 즉시 반환 */
     fun loadCachedState(context: Context): PluginCardState
 }
