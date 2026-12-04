@@ -35,6 +35,13 @@ jobs:
         run: |
           mkdir -p release-assets
           cp app/build/outputs/apk/debug/app-debug.apk release-assets/ModuWidget-latest.apk
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "RELEASE_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=Modu Widget ${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+          else
+            echo "RELEASE_TAG=latest" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=Modu Widget Latest (Build ${GITHUB_RUN_NUMBER})" >> "$GITHUB_ENV"
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -46,13 +53,13 @@ jobs:
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Modu Widget {0}', github.ref_name) || format('Modu Widget Latest (Build #{0})', github.run_number) }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_NAME }}
           body: |
             자동 빌드된 Modu Widget Android APK입니다.
             스마트폰에서 아래 **ModuWidget-latest.apk**를 바로 탭해 다운로드·설치하세요.
 
             - Commit: `${{ github.sha }}`
-            - Build: `#${{ github.run_number }}`
+            - Build: `${{ github.run_number }}`
           files: release-assets/ModuWidget-latest.apk
           make_latest: true
