@@ -22,8 +22,8 @@ class WidgetUpdateWorker(
     override suspend fun doWork(): Result {
         return try {
             PluginRegistry.refreshAll(applicationContext)
-            ModuWidget().updateAll(applicationContext)
-            AcademyScheduleWidget().updateAll(applicationContext)
+            ModuWidget.syncAll(applicationContext)
+            AcademyScheduleWidget.syncAll(applicationContext)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

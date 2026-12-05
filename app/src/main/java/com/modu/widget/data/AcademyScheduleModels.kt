@@ -43,56 +43,56 @@ data class ChildColorPalette(
 object ChildColorPalettes {
     val palettes: List<ChildColorPalette> = listOf(
         ChildColorPalette(
-            name = "스카이",
-            accentLight = 0xFF0284C7,
-            accentDark = 0xFF38BDF8,
-            badgeBgLight = 0xFFE0F2FE,
-            badgeBgDark = 0xFF0C4A6E,
-            badgeFgLight = 0xFF0369A1,
-            badgeFgDark = 0xFF7DD3FC
+            name = "블루",
+            accentLight = 0xFF3182F6,
+            accentDark = 0xFF60A5FA,
+            badgeBgLight = 0xFFEBF3FE,
+            badgeBgDark = 0xFF172A45,
+            badgeFgLight = 0xFF1B64DA,
+            badgeFgDark = 0xFF93C5FD
         ),
         ChildColorPalette(
             name = "코랄",
-            accentLight = 0xFFE11D48,
+            accentLight = 0xFFF04452,
             accentDark = 0xFFFB7185,
-            badgeBgLight = 0xFFFFE4E6,
-            badgeBgDark = 0xFF881337,
-            badgeFgLight = 0xFFBE123C,
+            badgeBgLight = 0xFFFEECEE,
+            badgeBgDark = 0xFF3B1519,
+            badgeFgLight = 0xFFD92D3E,
             badgeFgDark = 0xFFFDA4AF
         ),
         ChildColorPalette(
             name = "민트",
-            accentLight = 0xFF059669,
+            accentLight = 0xFF10B981,
             accentDark = 0xFF34D399,
-            badgeBgLight = 0xFFD1FAE5,
-            badgeBgDark = 0xFF064E3B,
-            badgeFgLight = 0xFF047857,
+            badgeBgLight = 0xFFE6F9F2,
+            badgeBgDark = 0xFF0F3326,
+            badgeFgLight = 0xFF059669,
             badgeFgDark = 0xFF6EE7B7
         ),
         ChildColorPalette(
             name = "앰버",
-            accentLight = 0xFFD97706,
+            accentLight = 0xFFF59E0B,
             accentDark = 0xFFFBBF24,
-            badgeBgLight = 0xFFFEF3C7,
-            badgeBgDark = 0xFF78350F,
+            badgeBgLight = 0xFFFEF6E4,
+            badgeBgDark = 0xFF38260E,
             badgeFgLight = 0xFFB45309,
             badgeFgDark = 0xFFFDE68A
         ),
         ChildColorPalette(
-            name = "라벤더",
-            accentLight = 0xFF7C3AED,
+            name = "퍼플",
+            accentLight = 0xFF8B5CF6,
             accentDark = 0xFFA78BFA,
-            badgeBgLight = 0xFFEDE9FE,
-            badgeBgDark = 0xFF4C1D95,
+            badgeBgLight = 0xFFF2EDFE,
+            badgeBgDark = 0xFF281C45,
             badgeFgLight = 0xFF6D28D9,
             badgeFgDark = 0xFFC4B5FD
         ),
         ChildColorPalette(
             name = "틸",
-            accentLight = 0xFF0D9488,
+            accentLight = 0xFF14B8A6,
             accentDark = 0xFF2DD4BF,
-            badgeBgLight = 0xFFCCFBF1,
-            badgeBgDark = 0xFF134E4A,
+            badgeBgLight = 0xFFE6FAF8,
+            badgeBgDark = 0xFF0F3330,
             badgeFgLight = 0xFF0F766E,
             badgeFgDark = 0xFF5EEAD4
         )
@@ -162,6 +162,11 @@ object AcademyScheduleLogic {
         return formatMinutesToTime(mins)
     }
 
+    fun addMinutesToTime(raw: String, deltaMinutes: Int): String {
+        val base = parseTimeToMinutes(raw) ?: (15 * 60)
+        return formatMinutesToTime((base + deltaMinutes).coerceAtMost(23 * 60 + 59))
+    }
+
     fun resolveForDay(
         children: List<ChildProfile>,
         entries: List<AcademyEntry>,
@@ -214,7 +219,7 @@ object AcademyScheduleLogic {
                 val label = when {
                     diff < 60 -> "${diff}분 후"
                     diff % 60 == 0 -> "${diff / 60}시간 후"
-                    else -> "${diff / 60}시간 ${diff % 60}분 후"
+                    else -> "${diff / 60}시간 ${diff % 60}분"
                 }
                 val status = if (diff <= 60) ScheduleStatus.UPCOMING_SOON else ScheduleStatus.UPCOMING
                 status to label
@@ -317,4 +322,3 @@ object AcademyScheduleLogic {
         }.getOrDefault(emptyList())
     }
 }
-

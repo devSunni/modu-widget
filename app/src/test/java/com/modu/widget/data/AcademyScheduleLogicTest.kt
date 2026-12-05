@@ -27,6 +27,9 @@ class AcademyScheduleLogicTest {
         assertNull(AcademyScheduleLogic.parseTimeToMinutes("24:00"))
         assertNull(AcademyScheduleLogic.parseTimeToMinutes("12:60"))
         assertNull(AcademyScheduleLogic.parseTimeToMinutes("abc"))
+        assertEquals("15:50", AcademyScheduleLogic.addMinutesToTime("15:00", 50))
+        assertEquals("16:30", AcademyScheduleLogic.addMinutesToTime("15:00", 90))
+        assertEquals("23:59", AcademyScheduleLogic.addMinutesToTime("23:30", 60))
     }
 
     @Test
@@ -75,7 +78,7 @@ class AcademyScheduleLogicTest {
 
         assertEquals("영어", mondayAll[1].entry.academyName)
         assertEquals(ScheduleStatus.UPCOMING, mondayAll[1].status)
-        assertEquals("1시간 15분 후", mondayAll[1].statusBadge)
+        assertEquals("1시간 15분", mondayAll[1].statusBadge)
 
         val mondayChild1Only = AcademyScheduleLogic.resolveForDay(
             children = listOf(child1, child2),

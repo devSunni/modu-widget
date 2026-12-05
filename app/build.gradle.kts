@@ -12,8 +12,18 @@ android {
         applicationId = "com.modu.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        val ciBuildNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = ciBuildNum + 10
+        versionName = "1.1.$ciBuildNum"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("modu-debug.keystore")
+            storePassword = "android"
+            keyAlias = "moduwidget"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
