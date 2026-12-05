@@ -1,4 +1,7 @@
 <resources>
     <string name="app_name">Modu Widget</string>
-    <string name="widget_description">플러그인 기반 모던 대시보드 위젯 (카카오내비 출퇴근)</string>
+    <string name="commute_widget_label">Modu 출퇴근</string>
+    <string name="widget_description">카카오내비 실시간 집 ↔ 회사 소요시간 위젯</string>
+    <string name="academy_widget_label">Modu 학원 스케줄</string>
+    <string name="academy_widget_description">아이별 월~토 학원 시간표 위젯</string>
 </resources>

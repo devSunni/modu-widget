@@ -23,6 +23,7 @@
 
         <receiver
             android:name=".widget.ModuWidgetReceiver"
+            android:label="@string/commute_widget_label"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -30,6 +31,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/modu_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.AcademyScheduleWidgetReceiver"
+            android:label="@string/academy_widget_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/academy_widget_info" />
         </receiver>
     </application>
 </manifest>

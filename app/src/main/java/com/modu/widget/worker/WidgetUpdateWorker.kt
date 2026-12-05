@@ -10,6 +10,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.modu.widget.plugin.PluginRegistry
+import com.modu.widget.widget.AcademyScheduleWidget
 import com.modu.widget.widget.ModuWidget
 import java.util.concurrent.TimeUnit
 
@@ -22,6 +23,7 @@ class WidgetUpdateWorker(
         return try {
             PluginRegistry.refreshAll(applicationContext)
             ModuWidget().updateAll(applicationContext)
+            AcademyScheduleWidget().updateAll(applicationContext)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

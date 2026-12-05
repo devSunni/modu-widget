@@ -184,16 +184,10 @@ class KakaoCommutePlugin : WidgetPlugin {
         destLng: String,
         timeFmt: SimpleDateFormat
     ): PluginMetricItem {
-        val mins = round(durationSec / 60.0).toInt().coerceAtLeast(1)
+        val durationText = formatDuration(durationSec)
         val km = String.format(Locale.KOREA, "%.1fkm", distanceMeters / 1000.0)
         val etaText = timeFmt.format(Date(updatedAt + durationSec * 1000L))
-
-        val avgSpeedKmh = if (durationSec > 0) (distanceMeters / 1000.0) / (durationSec / 3600.0) else 30.0
-        val trafficLevel = when {
-            avgSpeedKmh >= 35.0 -> TrafficLevel.SMOOTH
-            avgSpeedKmh >= 20.0 -> TrafficLevel.MODERATE
-            else -> TrafficLevel.HEAVY
-        }
+        val trafficLevel = classifyTraffic(durationSec, distanceMeters)
 
         val naviIntent = Intent(
             Intent.ACTION_VIEW,
@@ -204,13 +198,36 @@ class KakaoCommutePlugin : WidgetPlugin {
 
         return PluginMetricItem(
             label = label,
-            value = "${mins}분",
+            value = durationText,
             subText = "$etaText 도착 · $km",
             badgeText = trafficLevel.label,
             trafficLevel = trafficLevel,
-            actionHint = "길안내 ↗",
+            actionHint = "내비 ↗",
             clickIntent = naviIntent
         )
+    }
+
+    companion object {
+        fun formatDuration(durationSec: Int): String {
+            val mins = round(durationSec / 60.0).toInt().coerceAtLeast(1)
+            return if (mins >= 60) {
+                val hours = mins / 60
+                val rem = mins % 60
+                if (rem == 0) "${hours}시간" else "${hours}시간 ${rem}분"
+            } else {
+                "${mins}분"
+            }
+        }
+
+        fun classifyTraffic(durationSec: Int, distanceMeters: Int): TrafficLevel {
+            if (durationSec <= 0 || distanceMeters <= 0) return TrafficLevel.UNKNOWN
+            val avgSpeedKmh = (distanceMeters / 1000.0) / (durationSec / 3600.0)
+            return when {
+                avgSpeedKmh >= 35.0 -> TrafficLevel.SMOOTH
+                avgSpeedKmh >= 20.0 -> TrafficLevel.MODERATE
+                else -> TrafficLevel.HEAVY
+            }
+        }
     }
 
     private fun unconfiguredState() = PluginCardState(
