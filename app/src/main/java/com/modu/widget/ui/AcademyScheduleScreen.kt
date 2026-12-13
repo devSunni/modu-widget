@@ -1,6 +1,12 @@
 package com.modu.widget.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.modu.widget.alarm.AcademyAlarmLogic
 import com.modu.widget.data.AcademyDay
 import com.modu.widget.data.AcademyEntry
 import com.modu.widget.data.AcademyScheduleLogic
@@ -337,7 +344,7 @@ fun AcademyScheduleScreen(
                 initialEntry = editingEntry,
                 defaultChildId = selectedChildFilter ?: children.first().id,
                 defaultDay = selectedDay ?: todayDay,
-                onSave = { childId, academyName, days, startTime, endTime, memo ->
+                onSave = { childId, academyName, days, startTime, endTime, memo, alarmMinutesBefore ->
                     val existing = editingEntry
                     if (existing == null) {
                         AcademyScheduleStore.addEntry(
@@ -347,7 +354,8 @@ fun AcademyScheduleScreen(
                             days = days,
                             startTime = startTime,
                             endTime = endTime,
-                            memo = memo
+                            memo = memo,
+                            alarmMinutesBefore = alarmMinutesBefore
                         )
                         showEntrySheet = false
                         reloadAndSyncWidget("학원 일정이 위젯에 반영되었어요")
@@ -360,7 +368,8 @@ fun AcademyScheduleScreen(
                                 days = days,
                                 startTime = startTime,
                                 endTime = endTime,
-                                memo = memo
+                                memo = memo,
+                                alarmMinutesBefore = alarmMinutesBefore
                             )
                         )
                         showEntrySheet = false
@@ -671,6 +680,9 @@ private fun ScheduleTimelineCard(
 
                 val subInfo = buildList {
                     if (showDaysBadge) add(daysText)
+                    if (entry.alarmMinutesBefore != null) {
+                        add("알림 ${AcademyAlarmLogic.formatAlarmLabel(entry.alarmMinutesBefore)}")
+                    }
                     if (entry.memo.isNotBlank()) add(entry.memo)
                 }.joinToString(" · ")
 
@@ -853,10 +865,11 @@ private fun AcademyEntryBottomSheetContent(
     initialEntry: AcademyEntry?,
     defaultChildId: String,
     defaultDay: AcademyDay,
-    onSave: (String, String, Set<AcademyDay>, String, String, String) -> Unit,
+    onSave: (String, String, Set<AcademyDay>, String, String, String, Int?) -> Unit,
     onDelete: (AcademyEntry) -> Unit,
     onError: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
 
     var selectedChildId by remember { mutableStateOf(initialEntry?.childId ?: defaultChildId) }
@@ -865,7 +878,16 @@ private fun AcademyEntryBottomSheetContent(
     var startTime by remember { mutableStateOf(initialEntry?.startTime ?: "15:00") }
     var endTime by remember { mutableStateOf(initialEntry?.endTime ?: "16:00") }
     var memo by remember { mutableStateOf(initialEntry?.memo ?: "") }
+    var alarmMinutesBefore by remember { mutableStateOf(initialEntry?.alarmMinutesBefore) }
     var inlineError by remember { mutableStateOf("") }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            onError("알림 권한이 허용되지 않아 알람이 울리지 않을 수 있어요.")
+        }
+    }
 
     var pickingStartTime by remember { mutableStateOf(false) }
     var pickingEndTime by remember { mutableStateOf(false) }
@@ -1042,7 +1064,51 @@ private fun AcademyEntryBottomSheetContent(
             }
         }
 
-        // 5. 메모
+        // 5. 수업 전 알림 설정
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "수업 전 알림",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AcademyAlarmLogic.alarmPresetMinutes.forEach { preset ->
+                    val selected = alarmMinutesBefore == preset
+                    Surface(
+                        onClick = {
+                            alarmMinutesBefore = preset
+                            if (preset != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (!granted) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = AcademyAlarmLogic.formatAlarmLabel(preset),
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 6. 메모
         OutlinedTextField(
             value = memo,
             onValueChange = { memo = it },
@@ -1084,7 +1150,7 @@ private fun AcademyEntryBottomSheetContent(
                     onError(inlineError)
                     return@Button
                 }
-                onSave(selectedChildId, trimmedName, selectedDays, startTime, endTime, memo.trim())
+                onSave(selectedChildId, trimmedName, selectedDays, startTime, endTime, memo.trim(), alarmMinutesBefore)
             },
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),

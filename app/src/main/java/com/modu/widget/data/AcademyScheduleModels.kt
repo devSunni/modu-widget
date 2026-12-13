@@ -118,7 +118,8 @@ data class AcademyEntry(
     val days: Set<AcademyDay>,
     val startTime: String,
     val endTime: String,
-    val memo: String = ""
+    val memo: String = "",
+    val alarmMinutesBefore: Int? = null
 )
 
 enum class ScheduleStatus {
@@ -279,6 +280,9 @@ object AcademyScheduleLogic {
                     put("startTime", entry.startTime)
                     put("endTime", entry.endTime)
                     put("memo", entry.memo)
+                    if (entry.alarmMinutesBefore != null) {
+                        put("alarmMinutesBefore", entry.alarmMinutesBefore)
+                    }
                 }
             )
         }
@@ -304,6 +308,11 @@ object AcademyScheduleLogic {
                     val startTime = obj.optString("startTime").trim()
                     val endTime = obj.optString("endTime").trim()
                     val memo = obj.optString("memo").trim()
+                    val alarmMinutesBefore = if (obj.has("alarmMinutesBefore") && !obj.isNull("alarmMinutesBefore")) {
+                        obj.optInt("alarmMinutesBefore", -1).takeIf { it >= 0 }
+                    } else {
+                        null
+                    }
                     if (id.isNotEmpty() && childId.isNotEmpty() && academyName.isNotEmpty() && days.isNotEmpty()) {
                         add(
                             AcademyEntry(
@@ -313,7 +322,8 @@ object AcademyScheduleLogic {
                                 days = days,
                                 startTime = startTime,
                                 endTime = endTime,
-                                memo = memo
+                                memo = memo,
+                                alarmMinutesBefore = alarmMinutesBefore
                             )
                         )
                     }

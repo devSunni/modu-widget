@@ -515,7 +515,11 @@ private fun AcademyItemRow(
                 }
                 Spacer(modifier = GlanceModifier.width(5.dp))
                 Text(
-                    text = item.entry.academyName,
+                    text = if (item.entry.alarmMinutesBefore != null) {
+                        "${item.entry.academyName} 🔔"
+                    } else {
+                        item.entry.academyName
+                    },
                     style = TextStyle(
                         color = titleColor,
                         fontSize = 13.sp,
