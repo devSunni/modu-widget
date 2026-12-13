@@ -17,8 +17,20 @@ import com.modu.widget.ui.MainActivity
 import java.util.Calendar
 import java.util.TimeZone
 
+enum class AcademyAlarmType(val code: String) {
+    START("start"),
+    END("end");
+
+    companion object {
+        fun fromCode(code: String?): AcademyAlarmType {
+            return entries.firstOrNull { it.code == code } ?: START
+        }
+    }
+}
+
 object AcademyAlarmLogic {
     val alarmPresetMinutes: List<Int?> = listOf(null, 0, 10, 15, 30, 60)
+    val endAlarmPresetMinutes: List<Int?> = listOf(null, 0, 5, 10, 15, 30)
 
     fun formatAlarmLabel(minutesBefore: Int?): String = when (minutesBefore) {
         null -> "꺼짐"
@@ -28,27 +40,35 @@ object AcademyAlarmLogic {
     }
 
     /**
-     * 주어진 일정의 다음 알람 시각(epoch ms)을 계산합니다.
-     * 알람이 꺼져 있거나 유효한 시간이 없으면 null을 반환합니다.
+     * 주어진 일정의 등원(START) 또는 하원(END) 다음 알람 시각(epoch ms)을 계산합니다.
      */
     fun computeNextTriggerMillis(
         entry: AcademyEntry,
+        type: AcademyAlarmType = AcademyAlarmType.START,
         nowMillis: Long,
         timeZone: TimeZone = TimeZone.getDefault()
     ): Long? {
-        val beforeMins = entry.alarmMinutesBefore ?: return null
+        val beforeMins = when (type) {
+            AcademyAlarmType.START -> entry.alarmMinutesBefore
+            AcademyAlarmType.END -> entry.endAlarmMinutesBefore
+        } ?: return null
         if (entry.days.isEmpty()) return null
-        val startMins = AcademyScheduleLogic.parseTimeToMinutes(entry.startTime) ?: return null
-        val startHour = startMins / 60
-        val startMinute = startMins % 60
+
+        val targetTimeRaw = when (type) {
+            AcademyAlarmType.START -> entry.startTime
+            AcademyAlarmType.END -> entry.endTime
+        }
+        val targetMins = AcademyScheduleLogic.parseTimeToMinutes(targetTimeRaw) ?: return null
+        val targetHour = targetMins / 60
+        val targetMinute = targetMins % 60
 
         var bestTrigger: Long? = null
         for (dayOffset in 0..7) {
             val candidate = Calendar.getInstance(timeZone).apply {
                 timeInMillis = nowMillis
                 add(Calendar.DAY_OF_YEAR, dayOffset)
-                set(Calendar.HOUR_OF_DAY, startHour)
-                set(Calendar.MINUTE, startMinute)
+                set(Calendar.HOUR_OF_DAY, targetHour)
+                set(Calendar.MINUTE, targetMinute)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
@@ -70,6 +90,7 @@ object AcademyAlarmLogic {
 object AcademyAlarmScheduler {
     const val CHANNEL_ID = "academy_schedule_alarms"
     const val EXTRA_ENTRY_ID = "academy_alarm_entry_id"
+    const val EXTRA_ALARM_TYPE = "academy_alarm_type"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -79,7 +100,7 @@ object AcademyAlarmScheduler {
                 "학원 스케줄 알람",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "등록된 아이 학원 시작 전 알림"
+                description = "등록된 아이 학원 등원·하원 전 알림"
                 enableVibration(true)
             }
             nm.createNotificationChannel(channel)
@@ -89,22 +110,27 @@ object AcademyAlarmScheduler {
     fun syncAll(context: Context) {
         val entries = AcademyScheduleStore.getEntries(context)
         entries.forEach { entry ->
-            if (entry.alarmMinutesBefore != null) {
-                scheduleEntry(context, entry)
-            } else {
-                cancelEntry(context, entry.id)
-            }
+            scheduleEntry(context, entry)
         }
     }
 
     fun scheduleEntry(context: Context, entry: AcademyEntry) {
-        val triggerAt = AcademyAlarmLogic.computeNextTriggerMillis(entry, System.currentTimeMillis())
+        scheduleEntryType(context, entry, AcademyAlarmType.START)
+        scheduleEntryType(context, entry, AcademyAlarmType.END)
+    }
+
+    fun scheduleEntryType(context: Context, entry: AcademyEntry, type: AcademyAlarmType) {
+        val triggerAt = AcademyAlarmLogic.computeNextTriggerMillis(
+            entry = entry,
+            type = type,
+            nowMillis = System.currentTimeMillis()
+        )
         if (triggerAt == null) {
-            cancelEntry(context, entry.id)
+            cancelEntryType(context, entry.id, type)
             return
         }
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pendingIntent = buildPendingIntent(context, entry.id)
+        val pendingIntent = buildPendingIntent(context, entry.id, type)
 
         try {
             val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -123,18 +149,32 @@ object AcademyAlarmScheduler {
     }
 
     fun cancelEntry(context: Context, entryId: String) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarmManager.cancel(buildPendingIntent(context, entryId))
+        cancelEntryType(context, entryId, AcademyAlarmType.START)
+        cancelEntryType(context, entryId, AcademyAlarmType.END)
     }
 
-    private fun buildPendingIntent(context: Context, entryId: String): PendingIntent {
+    private fun cancelEntryType(context: Context, entryId: String, type: AcademyAlarmType) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarmManager.cancel(buildPendingIntent(context, entryId, type))
+    }
+
+    private fun requestCodeFor(entryId: String, type: AcademyAlarmType): Int {
+        return "${entryId}_${type.code}".hashCode()
+    }
+
+    private fun buildPendingIntent(
+        context: Context,
+        entryId: String,
+        type: AcademyAlarmType
+    ): PendingIntent {
         val intent = Intent(context, AcademyAlarmReceiver::class.java).apply {
             action = "com.modu.widget.ACTION_ACADEMY_ALARM"
             putExtra(EXTRA_ENTRY_ID, entryId)
+            putExtra(EXTRA_ALARM_TYPE, type.code)
         }
         return PendingIntent.getBroadcast(
             context,
-            entryId.hashCode(),
+            requestCodeFor(entryId, type),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -144,35 +184,45 @@ object AcademyAlarmScheduler {
 class AcademyAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val entryId = intent.getStringExtra(AcademyAlarmScheduler.EXTRA_ENTRY_ID) ?: return
+        val type = AcademyAlarmType.fromCode(intent.getStringExtra(AcademyAlarmScheduler.EXTRA_ALARM_TYPE))
         val entries = AcademyScheduleStore.getEntries(context)
         val entry = entries.firstOrNull { it.id == entryId } ?: return
-        if (entry.alarmMinutesBefore == null) return
+
+        val beforeMins = when (type) {
+            AcademyAlarmType.START -> entry.alarmMinutesBefore
+            AcademyAlarmType.END -> entry.endAlarmMinutesBefore
+        } ?: return
 
         val child = AcademyScheduleStore.getChildren(context).firstOrNull { it.id == entry.childId }
         val childPrefix = if (child != null) "${child.name} · " else ""
-        val alarmLabel = AcademyAlarmLogic.formatAlarmLabel(entry.alarmMinutesBefore)
-        val body = buildString {
-            append("${entry.startTime} 시작 ($alarmLabel)")
-            if (entry.memo.isNotBlank()) {
-                append(" · ${entry.memo}")
+        val alarmLabel = AcademyAlarmLogic.formatAlarmLabel(beforeMins)
+
+        val (title, bodyPrefix) = when (type) {
+            AcademyAlarmType.START -> {
+                "$childPrefix${entry.academyName} 등원 알림" to "${entry.startTime} 시작 ($alarmLabel)"
+            }
+            AcademyAlarmType.END -> {
+                "$childPrefix${entry.academyName} 하원 알림" to "${entry.endTime} 종료 ($alarmLabel · 하원 준비)"
             }
         }
+        val body = if (entry.memo.isNotBlank()) "$bodyPrefix · ${entry.memo}" else bodyPrefix
 
         AcademyAlarmScheduler.ensureChannel(context)
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_INITIAL_TAB, MainActivity.TAB_ACADEMY)
         }
+        val notifId = "${entry.id}_${type.code}".hashCode()
         val contentIntent = PendingIntent.getActivity(
             context,
-            entry.id.hashCode(),
+            notifId,
             openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notification = NotificationCompat.Builder(context, AcademyAlarmScheduler.CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("$childPrefix${entry.academyName}")
+            .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -180,10 +230,10 @@ class AcademyAlarmReceiver : BroadcastReceiver() {
             .build()
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(entry.id.hashCode(), notification)
+        nm.notify(notifId, notification)
 
         // 다음 주/다음 요일 알람 자동 재예약
-        AcademyAlarmScheduler.scheduleEntry(context, entry)
+        AcademyAlarmScheduler.scheduleEntryType(context, entry, type)
     }
 }
 
@@ -196,4 +246,3 @@ class BootCompletedReceiver : BroadcastReceiver() {
         }
     }
 }
-

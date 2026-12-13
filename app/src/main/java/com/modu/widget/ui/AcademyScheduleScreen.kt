@@ -344,7 +344,7 @@ fun AcademyScheduleScreen(
                 initialEntry = editingEntry,
                 defaultChildId = selectedChildFilter ?: children.first().id,
                 defaultDay = selectedDay ?: todayDay,
-                onSave = { childId, academyName, days, startTime, endTime, memo, alarmMinutesBefore ->
+                onSave = { childId, academyName, days, startTime, endTime, memo, alarmMinutesBefore, endAlarmMinutesBefore ->
                     val existing = editingEntry
                     if (existing == null) {
                         AcademyScheduleStore.addEntry(
@@ -355,7 +355,8 @@ fun AcademyScheduleScreen(
                             startTime = startTime,
                             endTime = endTime,
                             memo = memo,
-                            alarmMinutesBefore = alarmMinutesBefore
+                            alarmMinutesBefore = alarmMinutesBefore,
+                            endAlarmMinutesBefore = endAlarmMinutesBefore
                         )
                         showEntrySheet = false
                         reloadAndSyncWidget("학원 일정이 위젯에 반영되었어요")
@@ -369,7 +370,8 @@ fun AcademyScheduleScreen(
                                 startTime = startTime,
                                 endTime = endTime,
                                 memo = memo,
-                                alarmMinutesBefore = alarmMinutesBefore
+                                alarmMinutesBefore = alarmMinutesBefore,
+                                endAlarmMinutesBefore = endAlarmMinutesBefore
                             )
                         )
                         showEntrySheet = false
@@ -681,7 +683,10 @@ private fun ScheduleTimelineCard(
                 val subInfo = buildList {
                     if (showDaysBadge) add(daysText)
                     if (entry.alarmMinutesBefore != null) {
-                        add("알림 ${AcademyAlarmLogic.formatAlarmLabel(entry.alarmMinutesBefore)}")
+                        add("등원 ${AcademyAlarmLogic.formatAlarmLabel(entry.alarmMinutesBefore)}")
+                    }
+                    if (entry.endAlarmMinutesBefore != null) {
+                        add("하원 ${AcademyAlarmLogic.formatAlarmLabel(entry.endAlarmMinutesBefore)}")
                     }
                     if (entry.memo.isNotBlank()) add(entry.memo)
                 }.joinToString(" · ")
@@ -865,7 +870,7 @@ private fun AcademyEntryBottomSheetContent(
     initialEntry: AcademyEntry?,
     defaultChildId: String,
     defaultDay: AcademyDay,
-    onSave: (String, String, Set<AcademyDay>, String, String, String, Int?) -> Unit,
+    onSave: (String, String, Set<AcademyDay>, String, String, String, Int?, Int?) -> Unit,
     onDelete: (AcademyEntry) -> Unit,
     onError: (String) -> Unit
 ) {
@@ -879,6 +884,7 @@ private fun AcademyEntryBottomSheetContent(
     var endTime by remember { mutableStateOf(initialEntry?.endTime ?: "16:00") }
     var memo by remember { mutableStateOf(initialEntry?.memo ?: "") }
     var alarmMinutesBefore by remember { mutableStateOf(initialEntry?.alarmMinutesBefore) }
+    var endAlarmMinutesBefore by remember { mutableStateOf(initialEntry?.endAlarmMinutesBefore) }
     var inlineError by remember { mutableStateOf("") }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -1064,10 +1070,22 @@ private fun AcademyEntryBottomSheetContent(
             }
         }
 
-        // 5. 수업 전 알림 설정
+        // 5. 등원 / 하원 알림 설정
+        val ensureNotifPermission = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "수업 전 알림",
+                text = "등원 알림 (수업 시작 전)",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1083,15 +1101,42 @@ private fun AcademyEntryBottomSheetContent(
                     Surface(
                         onClick = {
                             alarmMinutesBefore = preset
-                            if (preset != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (!granted) {
-                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            }
+                            if (preset != null) ensureNotifPermission()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = AcademyAlarmLogic.formatAlarmLabel(preset),
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "하원 알림 (수업 종료 전)",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AcademyAlarmLogic.endAlarmPresetMinutes.forEach { preset ->
+                    val selected = endAlarmMinutesBefore == preset
+                    Surface(
+                        onClick = {
+                            endAlarmMinutesBefore = preset
+                            if (preset != null) ensureNotifPermission()
                         },
                         shape = RoundedCornerShape(10.dp),
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
@@ -1150,7 +1195,16 @@ private fun AcademyEntryBottomSheetContent(
                     onError(inlineError)
                     return@Button
                 }
-                onSave(selectedChildId, trimmedName, selectedDays, startTime, endTime, memo.trim(), alarmMinutesBefore)
+                onSave(
+                    selectedChildId,
+                    trimmedName,
+                    selectedDays,
+                    startTime,
+                    endTime,
+                    memo.trim(),
+                    alarmMinutesBefore,
+                    endAlarmMinutesBefore
+                )
             },
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),

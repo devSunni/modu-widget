@@ -514,8 +514,9 @@ private fun AcademyItemRow(
                     )
                 }
                 Spacer(modifier = GlanceModifier.width(5.dp))
+                val hasAlarm = item.entry.alarmMinutesBefore != null || item.entry.endAlarmMinutesBefore != null
                 Text(
-                    text = if (item.entry.alarmMinutesBefore != null) {
+                    text = if (hasAlarm) {
                         "${item.entry.academyName} 🔔"
                     } else {
                         item.entry.academyName

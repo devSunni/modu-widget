@@ -74,7 +74,8 @@ object AcademyScheduleStore {
         startTime: String,
         endTime: String,
         memo: String,
-        alarmMinutesBefore: Int? = null
+        alarmMinutesBefore: Int? = null,
+        endAlarmMinutesBefore: Int? = null
     ): AcademyEntry {
         val entry = AcademyEntry(
             id = "entry_${UUID.randomUUID().toString().take(8)}",
@@ -84,12 +85,11 @@ object AcademyScheduleStore {
             startTime = startTime.trim(),
             endTime = endTime.trim(),
             memo = memo.trim(),
-            alarmMinutesBefore = alarmMinutesBefore
+            alarmMinutesBefore = alarmMinutesBefore,
+            endAlarmMinutesBefore = endAlarmMinutesBefore
         )
         saveEntries(context, getEntries(context) + entry)
-        if (entry.alarmMinutesBefore != null) {
-            AcademyAlarmScheduler.scheduleEntry(context, entry)
-        }
+        AcademyAlarmScheduler.scheduleEntry(context, entry)
         return entry
     }
 
@@ -104,11 +104,7 @@ object AcademyScheduleStore {
             if (existing.id == cleaned.id) cleaned else existing
         }
         saveEntries(context, updated)
-        if (cleaned.alarmMinutesBefore != null) {
-            AcademyAlarmScheduler.scheduleEntry(context, cleaned)
-        } else {
-            AcademyAlarmScheduler.cancelEntry(context, cleaned.id)
-        }
+        AcademyAlarmScheduler.scheduleEntry(context, cleaned)
     }
 
     fun deleteEntry(context: Context, entryId: String) {
