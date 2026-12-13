@@ -60,7 +60,14 @@ private val ChildIdParamKey = ActionParameters.Key<String>("academy_child_id")
 
 private val AcademyRefreshTickKey = longPreferencesKey("academy_refresh_tick")
 private val AcademySelectedDayKey = intPreferencesKey("academy_selected_day_code")
+private val AcademySelectedDateKey = intPreferencesKey("academy_selected_date_ymd")
 private val AcademySelectedChildKey = stringPreferencesKey("academy_selected_child_id")
+
+private fun currentYmd(cal: Calendar): Int {
+    return cal.get(Calendar.YEAR) * 10000 +
+        (cal.get(Calendar.MONTH) + 1) * 100 +
+        cal.get(Calendar.DAY_OF_MONTH)
+}
 
 class AcademyScheduleWidget : GlanceAppWidget() {
 
@@ -76,16 +83,24 @@ class AcademyScheduleWidget : GlanceAppWidget() {
             val prefs = currentState<Preferences>()
             // Read tick so Glance recomposes whenever syncAll() or actions update state
             val refreshTick = prefs[AcademyRefreshTickKey] ?: 0L
-            val dayOverrideCode = prefs[AcademySelectedDayKey]
+            val savedOverrideDate = prefs[AcademySelectedDateKey]
             val rawChildFilter = prefs[AcademySelectedChildKey]?.takeIf { it.isNotBlank() }
 
             val cal = Calendar.getInstance()
+            val todayYmd = currentYmd(cal)
             val month = cal.get(Calendar.MONTH) + 1
             val dayOfMonth = cal.get(Calendar.DAY_OF_MONTH)
             val calDayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
             val isSunday = AcademyDay.isSunday(calDayOfWeek)
             val autoDay = AcademyDay.fromCalendarDayOfWeek(calDayOfWeek)
             val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+
+            // 날짜가 바뀌면 이전 날에 눌러뒀던 요일 오버라이드는 자동으로 해제
+            val dayOverrideCode = if (savedOverrideDate == null || savedOverrideDate == todayYmd) {
+                prefs[AcademySelectedDayKey]
+            } else {
+                null
+            }
 
             val children = AcademyScheduleStore.getChildren(context)
             val entries = AcademyScheduleStore.getEntries(context)
@@ -261,10 +276,7 @@ private fun AcademyWidgetShell(
                     modifier = GlanceModifier
                         .defaultWeight()
                         .cornerRadius(9.dp)
-                        .then(
-                            if (isSelected) GlanceModifier.background(brandPrimary)
-                            else GlanceModifier
-                        )
+                        .background(if (isSelected) brandPrimary else subtleBg)
                         .padding(vertical = 5.dp)
                         .clickable(
                             actionRunCallback<SelectDayActionCallback>(
@@ -390,7 +402,10 @@ private fun AcademyWidgetShell(
             }
             else -> {
                 LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-                    items(items = items, itemId = { it.entry.id.hashCode().toLong() }) { item ->
+                    items(
+                        items = items,
+                        itemId = { "${activeDay.code}_${it.entry.id}_${it.status.ordinal}".hashCode().toLong() }
+                    ) { item ->
                         Column(modifier = GlanceModifier.fillMaxWidth()) {
                             AcademyItemRow(
                                 item = item,
@@ -643,9 +658,20 @@ class SelectDayActionCallback : ActionCallback {
     ) {
         val code = parameters[DayCodeParamKey] ?: return
         val day = AcademyDay.fromCode(code) ?: return
+        val cal = Calendar.getInstance()
+        val isSunday = AcademyDay.isSunday(cal.get(Calendar.DAY_OF_WEEK))
+        val autoDay = AcademyDay.fromCalendarDayOfWeek(cal.get(Calendar.DAY_OF_WEEK))
+        val todayYmd = currentYmd(cal)
+
         updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { prefs ->
             prefs.toMutablePreferences().apply {
-                this[AcademySelectedDayKey] = day.code
+                if (!isSunday && day == autoDay) {
+                    remove(AcademySelectedDayKey)
+                    remove(AcademySelectedDateKey)
+                } else {
+                    this[AcademySelectedDayKey] = day.code
+                    this[AcademySelectedDateKey] = todayYmd
+                }
                 this[AcademyRefreshTickKey] = System.currentTimeMillis()
             }
         }
@@ -662,6 +688,7 @@ class ResetTodayActionCallback : ActionCallback {
         updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { prefs ->
             prefs.toMutablePreferences().apply {
                 remove(AcademySelectedDayKey)
+                remove(AcademySelectedDateKey)
                 this[AcademyRefreshTickKey] = System.currentTimeMillis()
             }
         }

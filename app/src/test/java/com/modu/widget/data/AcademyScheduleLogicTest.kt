@@ -148,5 +148,39 @@ class AcademyScheduleLogicTest {
         assertTrue(AcademyScheduleLogic.decodeChildren("not-json").isEmpty())
         assertTrue(AcademyScheduleLogic.decodeEntries(null).isEmpty())
     }
+
+    @Test
+    fun `backup json export and import preserves all children and entries and rejects invalid input`() {
+        val children = listOf(
+            ChildProfile("c1", "지민", 0),
+            ChildProfile("c2", "서준", 1)
+        )
+        val entries = listOf(
+            AcademyEntry(
+                id = "e1",
+                childId = "c1",
+                academyName = "영어",
+                days = setOf(AcademyDay.MON, AcademyDay.WED, AcademyDay.FRI),
+                startTime = "15:00",
+                endTime = "16:00",
+                memo = "셔틀 14:45"
+            ),
+            AcademyEntry(
+                id = "e2",
+                childId = "c2",
+                academyName = "태권도",
+                days = setOf(AcademyDay.TUE, AcademyDay.THU, AcademyDay.SAT),
+                startTime = "16:30",
+                endTime = "17:30"
+            )
+        )
+
+        val backup = AcademyScheduleLogic.exportBackupJson(children, entries)
+        val restored = AcademyScheduleLogic.importBackupJson(backup)
+        assertEquals(children to entries, restored)
+        assertNull(AcademyScheduleLogic.importBackupJson(""))
+        assertNull(AcademyScheduleLogic.importBackupJson("{bad json"))
+        assertNull(AcademyScheduleLogic.importBackupJson("""{"version":1}"""))
+    }
 }
 

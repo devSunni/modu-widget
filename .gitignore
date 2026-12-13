@@ -11,3 +11,4 @@
 *.jks
 *.keystore
 !app/modu-debug.keystore
+/backup/

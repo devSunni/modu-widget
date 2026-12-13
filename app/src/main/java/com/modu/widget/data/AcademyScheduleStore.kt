@@ -103,4 +103,16 @@ object AcademyScheduleStore {
         val remaining = getEntries(context).filterNot { it.id == entryId }
         saveEntries(context, remaining)
     }
+
+    fun exportBackup(context: Context): String {
+        return AcademyScheduleLogic.exportBackupJson(getChildren(context), getEntries(context))
+    }
+
+    fun restoreBackup(context: Context, rawJson: String): Pair<Int, Int>? {
+        val parsed = AcademyScheduleLogic.importBackupJson(rawJson) ?: return null
+        val (children, entries) = parsed
+        saveChildren(context, children)
+        saveEntries(context, entries)
+        return children.size to entries.size
+    }
 }

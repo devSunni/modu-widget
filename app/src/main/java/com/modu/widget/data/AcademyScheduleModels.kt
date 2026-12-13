@@ -321,4 +321,30 @@ object AcademyScheduleLogic {
             }
         }.getOrDefault(emptyList())
     }
+
+    fun exportBackupJson(
+        children: List<ChildProfile>,
+        entries: List<AcademyEntry>
+    ): String {
+        val root = JSONObject().apply {
+            put("version", 1)
+            put("children", JSONArray(encodeChildren(children)))
+            put("entries", JSONArray(encodeEntries(entries)))
+        }
+        return root.toString(2)
+    }
+
+    fun importBackupJson(raw: String?): Pair<List<ChildProfile>, List<AcademyEntry>>? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val root = JSONObject(raw.trim())
+            if (!root.has("children") || !root.has("entries")) return null
+            val childrenArr = root.optJSONArray("children") ?: return null
+            val entriesArr = root.optJSONArray("entries") ?: return null
+            val children = decodeChildren(childrenArr.toString())
+            val childIds = children.map { it.id }.toSet()
+            val entries = decodeEntries(entriesArr.toString()).filter { it.childId in childIds }
+            children to entries
+        }.getOrNull()
+    }
 }

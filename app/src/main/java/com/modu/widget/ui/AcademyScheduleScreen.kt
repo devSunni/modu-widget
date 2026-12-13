@@ -49,7 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,6 +92,7 @@ fun AcademyScheduleScreen(
 
     var showEntrySheet by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<AcademyEntry?>(null) }
+    var showBackupDialog by remember { mutableStateOf(false) }
 
     fun reloadAndSyncWidget(message: String? = null) {
         children = AcademyScheduleStore.getChildren(context)
@@ -149,7 +152,8 @@ fun AcademyScheduleScreen(
                     selectedDay = selectedDay,
                     todayDay = todayDay,
                     entries = entries.filter { selectedChildFilter == null || it.childId == selectedChildFilter },
-                    onSelectDay = { selectedDay = it }
+                    onSelectDay = { selectedDay = it },
+                    onOpenBackup = { showBackupDialog = true }
                 )
             }
 
@@ -288,6 +292,32 @@ fun AcademyScheduleScreen(
             dismissButton = {
                 TextButton(onClick = { deletingChild = null }) {
                     Text("취소")
+                }
+            }
+        )
+    }
+
+    // 백업 / 복원 다이얼로그
+    if (showBackupDialog) {
+        val clipboardManager = LocalClipboardManager.current
+        BackupRestoreDialog(
+            childCount = children.size,
+            entryCount = entries.size,
+            onDismiss = { showBackupDialog = false },
+            onCopyBackup = {
+                val json = AcademyScheduleStore.exportBackup(context)
+                clipboardManager.setText(AnnotatedString(json))
+                showBackupDialog = false
+                onShowMessage("백업 데이터가 클립보드에 복사되었어요. 메모장·카톡에 보관하세요.")
+            },
+            onRestore = { rawJson ->
+                val result = AcademyScheduleStore.restoreBackup(context, rawJson)
+                if (result == null) {
+                    false
+                } else {
+                    showBackupDialog = false
+                    reloadAndSyncWidget("복원 완료! 아이 ${result.first}명, 학원 일정 ${result.second}개")
+                    true
                 }
             }
         )
@@ -454,7 +484,8 @@ private fun DaySelectorSection(
     selectedDay: AcademyDay?,
     todayDay: AcademyDay,
     entries: List<AcademyEntry>,
-    onSelectDay: (AcademyDay?) -> Unit
+    onSelectDay: (AcademyDay?) -> Unit,
+    onOpenBackup: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -468,7 +499,18 @@ private fun DaySelectorSection(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(
+                    onClick = onOpenBackup,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "백업·복원",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 TextButton(
                     onClick = { onSelectDay(if (selectedDay == null) todayDay else null) },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
@@ -1177,6 +1219,82 @@ private fun ModuTimePickerDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("취소")
+            }
+        }
+    )
+}
+
+@Composable
+private fun BackupRestoreDialog(
+    childCount: Int,
+    entryCount: Int,
+    onDismiss: () -> Unit,
+    onCopyBackup: () -> Unit,
+    onRestore: (String) -> Boolean
+) {
+    var restoreInput by remember { mutableStateOf("") }
+    var restoreError by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("학원 스케줄 백업 · 복원", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "현재 등록됨: 아이 ${childCount}명 · 학원 일정 ${entryCount}개",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Button(
+                    onClick = onCopyBackup,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("현재 스케줄 백업 복사", fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedTextField(
+                    value = restoreInput,
+                    onValueChange = {
+                        restoreInput = it
+                        restoreError = ""
+                    },
+                    label = { Text("백업 JSON 붙여넣기") },
+                    placeholder = { Text("복사해둔 백업 텍스트를 붙여넣으세요") },
+                    minLines = 3,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (restoreError.isNotBlank()) {
+                    Text(
+                        text = restoreError,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (restoreInput.isBlank()) {
+                        restoreError = "복원할 백업 텍스트를 붙여넣어주세요."
+                    } else if (!onRestore(restoreInput)) {
+                        restoreError = "올바른 백업 형식이 아닙니다."
+                    }
+                },
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("복원하기", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("닫기")
             }
         }
     )

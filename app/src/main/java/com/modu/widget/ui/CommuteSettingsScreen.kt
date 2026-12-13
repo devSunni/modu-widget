@@ -259,7 +259,7 @@ fun CommuteSettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "15분마다 자동으로 실시간 소요시간을 갱신합니다",
+                                text = "30분마다 자동 갱신 (심야 23시~06시 · 저배터리 절전 적용)",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

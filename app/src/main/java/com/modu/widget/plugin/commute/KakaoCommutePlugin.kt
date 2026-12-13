@@ -30,10 +30,7 @@ class KakaoCommutePlugin : WidgetPlugin {
     override val displayName: String = "카카오내비 출퇴근"
     override val description: String = "집 ↔ 회사 실시간 자동차 소요시간 및 예상 도착 시각"
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient get() = sharedClient
 
     override suspend fun refresh(context: Context): PluginCardState = withContext(Dispatchers.IO) {
         val config = WidgetPrefs.getCommuteConfig(context)
@@ -208,6 +205,13 @@ class KakaoCommutePlugin : WidgetPlugin {
     }
 
     companion object {
+        private val sharedClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .build()
+        }
+
         fun formatDuration(durationSec: Int): String {
             val mins = round(durationSec / 60.0).toInt().coerceAtLeast(1)
             return if (mins >= 60) {
